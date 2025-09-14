@@ -1,0 +1,49 @@
+# General
+.DS_Store
+
+# Flutter
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.dart_tool/
+build/
+
+# IDE-specific
+.idea/
+.vscode/
+*.iml
+
+# Backend - Python
+backend/__pycache__/
+backend/venv/
+backend/*.egg-info/
+
+# Backend - Uploads and Database
+backend/uploads/
+*.db
+ocr_app.db
+
+# Sensitive information
+# It's a good practice to put secrets in a .env file and ignore it
+.env
+
+# Windows
+frontend/build/windows/
+frontend/windows/flutter/ephemeral/
+frontend/windows/runner/Debug/
+frontend/windows/runner/Profile/
+frontend/windows/runner/Release/
+
+# Linux
+frontend/build/linux/
+frontend/linux/flutter/ephemeral/
+
+# Android
+frontend/android/.gradle/
+frontend/android/app/build/
+frontend/android/build/
+
+# iOS (if you add it later)
+frontend/ios/Pods/
+frontend/ios/Flutter/App.framework
+frontend/ios/Flutter/engine

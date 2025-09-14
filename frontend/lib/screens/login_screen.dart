@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'group_screen.dart';
+import '../services/auth_service.dart';
 
 class LoginScreen extends StatefulWidget {
   @override
@@ -13,6 +14,8 @@ class _LoginScreenState extends State<LoginScreen> {
   final _nameController = TextEditingController();
   bool _isLogin = true;
   bool _isLoading = false;
+  String? _errorMessage;
+  final AuthService _authService = AuthService();
 
   @override
   Widget build(BuildContext context) {
@@ -158,6 +161,17 @@ class _LoginScreenState extends State<LoginScreen> {
                         style: TextStyle(color: Colors.blue.shade600),
                       ),
                     ),
+                    if (_errorMessage != null) ...[
+                      SizedBox(height: 15),
+                      Text(
+                        _errorMessage!,
+                        style: TextStyle(
+                          color: Colors.red,
+                          fontWeight: FontWeight.bold,
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -169,27 +183,55 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   void _handleSubmit() async {
-    if (_formKey.currentState!.validate()) {
-      setState(() {
-        _isLoading = true;
-      });
+    if (!_formKey.currentState!.validate()) {
+      return;
+    }
 
-      // Simulate API call
-      await Future.delayed(Duration(seconds: 1));
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
 
-      setState(() {
-        _isLoading = false;
-      });
+    final email = _emailController.text;
+    final password = _passwordController.text;
+    final name = _nameController.text;
+
+    Map<String, dynamic> response;
+
+    if (_isLogin) {
+      response = await _authService.login(email, password);
+    } else {
+      response = await _authService.signUp(name, email, password);
+      if (response['success']) {
+        // After successful signup, automatically log in to get a token
+        response = await _authService.login(email, password);
+      }
+    }
+
+    setState(() {
+      _isLoading = false;
+    });
+
+    if (response['success']) {
+      final token = response['data']['access_token'];
+      await _authService.storeToken(token);
+
+      // If logging in, get the user's name from the response.
+      // If signing up, use the name from the form.
+      // Fallback to 'User' if the name is not available for any reason.
+      final userName = _isLogin ? (response['data']['user_name'] ?? 'User') : (name.isNotEmpty ? name : 'User');
 
       Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(
-          builder: (context) => GroupScreen(
-            userEmail: _emailController.text,
-            userName: _isLogin ? 'User' : _nameController.text,
-          ),
-        ),
-      );
+          context,
+          MaterialPageRoute(
+              builder: (context) => GroupScreen(
+                    userEmail: email,
+                    userName: userName,
+                  )));
+    } else {
+      setState(() {
+        _errorMessage = response['message'];
+      });
     }
   }
 

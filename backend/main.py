@@ -1,12 +1,16 @@
 import os
 import re
-from fastapi import FastAPI, File, UploadFile, Depends
+from fastapi import FastAPI, File, UploadFile, Depends, HTTPException, status
+from fastapi.security import OAuth2PasswordRequestForm
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
-from database import Base, engine, get_db
-from crud import create_bill
-from models import Bill
+from .database import Base, engine, get_db
+from . import crud, models, schemas
+from .auth import create_access_token, get_current_user, verify_password
+from datetime import timedelta
+
+
 from PIL import Image, ImageEnhance, ImageFilter
 import pytesseract
 
@@ -26,6 +30,39 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+ACCESS_TOKEN_EXPIRE_MINUTES = 30
+
+@app.post("/signup", response_model=schemas.User)
+def signup(user: schemas.UserCreate, db: Session = Depends(get_db)):
+    db_user = crud.get_user_by_email(db, email=user.email)
+    if db_user:
+        raise HTTPException(status_code=400, detail="Email already registered")
+    return crud.create_user(db=db, user=user)
+
+@app.post("/token", response_model=schemas.Token)
+async def login_for_access_token(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)):
+    user = crud.get_user_by_email(db, email=form_data.username)
+    if not user or not verify_password(form_data.password, user.hashed_password):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Incorrect email or password",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    access_token_expires = timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
+    access_token = create_access_token(
+        data={"sub": user.email}, expires_delta=access_token_expires
+    )
+    return {"access_token": access_token, "token_type": "bearer", "user_name": user.name}
+
+
+@app.get("/users/me/", response_model=schemas.User)
+async def read_users_me(current_user: models.User = Depends(get_current_user)):
+    return current_user
+
+
+# --- Existing OCR Endpoints ---
+
 
 def preprocess_image_for_ocr(image_path):
     """Simple image preprocessing for better OCR accuracy"""
@@ -103,7 +140,7 @@ async def simple_ocr(file: UploadFile = File(...), db: Session = Depends(get_db)
 
         # Save to database (you can modify this part based on your needs)
         if best_text.strip():
-            db_bill = create_bill(db, best_text, None, None, None)  # Just save the text
+            db_bill = crud.create_bill(db, best_text, None, None, None)  # Just save the text
         
         # Clean up uploaded file
         os.remove(file_path)
